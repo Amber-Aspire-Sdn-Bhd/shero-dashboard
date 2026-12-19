@@ -136,7 +136,15 @@ Rules that are easy to get wrong:
   them — do not guess (`SH-ACD` is NOT assumed to be Ample Couture).
 - **An invoice total is AFTER the reseller's commission.** Sales value / basket size uses the lines
   at selling price, SUM(quantity × unit price) (Sher Min, 2026-12-19). Void invoices and any invoice
-  another one `corrects_invoice_id`s are skipped; drafts are skipped.
+  another one `corrects_invoice_id`s are skipped; drafts are skipped. The "All sales by month" table
+  shows resellers before OR after commission (her ask, 2026-12-19), switch remembered per browser.
+- **An invoice's month = the month it covers.** Invoices are dated the last day of that month
+  ("settlement for 1–30 November", "HOYIYO November DO"). A re-issued invoice keeps the month of the
+  one it `corrects_invoice_id`s — Oasis's 23 Aug Live was re-issued 22 Sep and is still August.
+- **A month total needs nearly complete own-channel amounts.** "All sales" and the resellers' share
+  show only when ≥90% of the month's ringgit own orders carry an amount (Oct 2026: 7%, so none).
+  A Flybear order count stands in for a reseller's orders only when the loaded file covers the whole
+  month (the first file starts 21 Sep, so September's 221 Hoyiyo orders are not the month's 552).
 - **Merge, never clobber** (same rule as `upsertCache`): an export with a blank amount keeps the
   stored one. Blank ≠ 0 — a pending order has no amount yet.
 - Ringgit sums count **MYR** orders that carry an amount; Shopee SG (SGD) is counted in orders only.
@@ -145,7 +153,8 @@ Rules that are easy to get wrong:
 - The CSV carries no buyer names, addresses or phones. Keep it that way.
 
 Endpoints: `POST /api/orders/import` (text/csv), `GET /api/orders/status`,
-`GET /api/orders/analysis?start&end`, `GET /api/orders/live?date&from&to&weeks` (a Live night vs the same
+`GET /api/orders/analysis?start&end`, `GET /api/orders/monthly` (all sales by month, every cell
+marked with the days it covers), `GET /api/orders/live?date&from&to&weeks` (a Live night vs the same
 hours on the same weekday in the weeks before, own channels only).
 
 ## Known state / gaps (updated 2026-12-19)

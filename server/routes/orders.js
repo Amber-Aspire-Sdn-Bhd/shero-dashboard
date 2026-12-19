@@ -115,8 +115,11 @@ router.get('/analysis', async (req, res) => {
           WHERE channel='direct' AND kind='sale' AND substr(added_date,1,7) >= ? AND substr(added_date,1,7) <= ?
           GROUP BY seller, month`, args: [m0, m1] });
   const fbm = Object.fromEntries(fbMonth.rows.map(r => [`${r.seller}|${r.month}`, r]));
+  const span = (await db.execute(`SELECT MIN(added_date) first, MAX(added_date) last FROM fb_orders`)).rows[0] || {};
+  const lastOf = mo => { const [y, m] = mo.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
   const resellers = inv.rows.map(r => {
-    const f = fbm[`${r.seller}|${r.month}`];
+    // Flybear's count is the month's only when the loaded orders cover the whole month.
+    const f = span.first && span.first <= `${r.month}-01` && span.last >= lastOf(r.month) ? fbm[`${r.seller}|${r.month}`] : null;
     // Orders: the invoice's own count where it states one (Oasis), else Flybear's (Hoyiyo ships each order).
     const orders = r.orders != null ? +r.orders : (r.seller === 'hoyiyo' && f ? +f.n : null);
     return { ...r, gross: r2(r.gross), billed: r2(r.billed), commission: r2(r.gross - r.billed),
@@ -134,6 +137,85 @@ router.get('/analysis', async (req, res) => {
       'Ringgit figures count MYR orders that already carry an amount; pending orders get their amount on a later import.',
     ],
   });
+});
+
+// ── All sales by month ─────────────────────────────────────────────────────
+// Own channels from Flybear + resellers from their month-end invoices, before AND after commission.
+// Every own-channel cell says which days of its month carry amounts, so a part month is never read
+// as a whole one (Flybear has ringgit only from late Oct / early Nov 2026).
+const RESELLERS = ['hoyiyo', 'ample_couture', 'oasis'];
+router.get('/monthly', async (req, res) => {
+  const ph = OWN.map(() => '?').join(',');
+  const [own, cov, amt, inv, dir] = await Promise.all([
+    db.execute({ sql: `SELECT substr(added_date,1,7) month, channel, COUNT(*) orders,
+        SUM(CASE WHEN currency='MYR' AND product_sales IS NOT NULL THEN 1 ELSE 0 END) priced,
+        SUM(CASE WHEN currency='MYR' AND product_sales IS NOT NULL THEN product_sales ELSE 0 END) sales,
+        SUM(CASE WHEN currency='SGD' THEN 1 ELSE 0 END) sgd_orders
+      FROM fb_orders WHERE kind='sale' AND channel IN (${ph}) GROUP BY month, channel`, args: OWN }),
+    db.execute(`SELECT MIN(added_date) first, MAX(added_date) last FROM fb_orders`),
+    db.execute(`SELECT channel, MIN(added_date) first FROM fb_orders WHERE product_sales IS NOT NULL GROUP BY channel`),
+    db.execute(`SELECT month, seller, COUNT(*) invoices, SUM(gross) gross, SUM(billed) billed,
+        SUM(orders) orders, COUNT(orders) orders_n, GROUP_CONCAT(invoice_number, ', ') numbers
+      FROM reseller_invoices GROUP BY month, seller`),
+    db.execute(`SELECT substr(added_date,1,7) month, seller, COUNT(*) n FROM fb_orders
+      WHERE channel='direct' AND kind='sale' GROUP BY month, seller`),
+  ]);
+  const loaded = cov.rows[0] || {};
+  const amountsFrom = Object.fromEntries(amt.rows.map(r => [r.channel, r.first]));
+  const ownBy = Object.fromEntries(own.rows.map(r => [`${r.month}|${r.channel}`, r]));
+  const invBy = Object.fromEntries(inv.rows.map(r => [`${r.month}|${r.seller}`, r]));
+  const dirBy = Object.fromEntries(dir.rows.map(r => [`${r.month}|${r.seller}`, +r.n]));
+
+  const ms = [...own.rows.map(r => r.month), ...inv.rows.map(r => r.month)].filter(Boolean).sort();
+  if (!ms.length) return res.json({ months: [], amounts_from: amountsFrom, loaded });
+  const list = [];
+  for (let [y, m] = ms[0].split('-').map(Number); `${y}-${String(m).padStart(2, '0')}` <= ms[ms.length - 1]; m === 12 ? (y++, m = 1) : m++) {
+    list.push(`${y}-${String(m).padStart(2, '0')}`);
+  }
+  const lastDay = mo => { const [y, m] = mo.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
+  const thisMonth = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7);   // MYT
+
+  const months = list.map(month => {
+    const mStart = `${month}-01`, mEnd = lastDay(month);
+    const channels = {};
+    let sales = 0, orders = 0;
+    const covers = [];
+    for (const c of OWN) {
+      const r = ownBy[`${month}|${c}`] || { orders: 0, priced: 0, sales: 0, sgd_orders: 0 };
+      let cover, from = null, to = null;
+      if (!loaded.first || loaded.last < mStart || loaded.first > mEnd) cover = 'none';
+      else {
+        const af = amountsFrom[c];
+        from = [mStart, loaded.first, af || '9999-12-31'].sort().pop();
+        to = [mEnd, loaded.last].sort()[0];
+        cover = !af || from > to ? 'no_amounts' : (from > mStart || to < mEnd ? 'part' : 'full');
+      }
+      const x = { orders: +r.orders, priced: +r.priced, sales: r2(r.sales), sgd_orders: +r.sgd_orders, cover, from, to };
+      channels[c] = x; covers.push(cover);
+      if (cover === 'full' || cover === 'part') sales += x.sales;
+      orders += x.orders;
+    }
+    const ownCover = covers.every(c => c === 'none') ? 'none'
+      : covers.every(c => c === 'none' || c === 'no_amounts') ? 'no_amounts'
+      : covers.every(c => c === 'full') ? 'full' : 'part';
+    const resellers = {};
+    for (const s of RESELLERS) {
+      const i = invBy[`${month}|${s}`], fb = dirBy[`${month}|${s}`] || 0;
+      // Flybear's count is the month's only when the loaded orders cover the whole month.
+      const fbWhole = loaded.first && loaded.first <= mStart && loaded.last >= mEnd;
+      if (i) {
+        // Orders: the invoice's own count where it states one (Oasis), else Flybear's (Hoyiyo ships each order).
+        const ords = +i.orders_n > 0 ? +i.orders : (s === 'hoyiyo' && fb && fbWhole ? fb : null);
+        resellers[s] = { invoiced: true, gross: r2(i.gross), billed: r2(i.billed), commission: r2(i.gross - i.billed),
+          orders: ords, orders_source: +i.orders_n > 0 ? 'invoice' : (ords != null ? 'flybear' : null),
+          invoices: +i.invoices, numbers: i.numbers };
+      } else if (fb) resellers[s] = { invoiced: false, flybear_orders: fb };
+    }
+    return { month, in_progress: month >= thisMonth,
+      own: { cover: ownCover, sales: r2(sales), orders, channels }, resellers };
+  }).reverse();
+
+  res.json({ months, amounts_from: amountsFrom, loaded });
 });
 
 // ── Live night vs normal nights ────────────────────────────────────────────

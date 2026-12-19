@@ -51,6 +51,21 @@ function readEnv(file) {
     args: codes,
   });
 
+  // A re-issued invoice keeps the month of the invoice it replaces: Oasis's 23 Aug Live was
+  // re-issued on 22 Sep and is still August's sale. Invoices are dated the last day of the
+  // month they cover, so the first invoice in a correction chain names the month.
+  const chain = await inv.execute({
+    sql: `SELECT i.id, i.corrects_invoice_id, i.issue_date FROM invoices i JOIN clients cl ON cl.id = i.client_id
+          WHERE cl.short_code IN (${codes.map(() => '?').join(',')})`, args: codes });
+  const byId = new Map(chain.rows.map(r => [Number(r.id), r]));
+  const monthOf = r => {
+    let cur = byId.get(Number(r.id)) || r;
+    for (let hops = 0; cur.corrects_invoice_id != null && byId.has(Number(cur.corrects_invoice_id)) && hops < 20; hops++) {
+      cur = byId.get(Number(cur.corrects_invoice_id));
+    }
+    return String(cur.issue_date).slice(0, 7);
+  };
+
   await init();
   let n = 0;
   for (const r of q.rows) {
@@ -62,7 +77,7 @@ function readEnv(file) {
             ON CONFLICT(invoice_number) DO UPDATE SET seller=excluded.seller, issue_date=excluded.issue_date,
               month=excluded.month, gross=excluded.gross, billed=excluded.billed, units=excluded.units,
               free_units=excluded.free_units, orders=excluded.orders, note=excluded.note, synced_at=datetime('now')`,
-      args: [r.invoice_number, SELLERS[r.short_code], r.issue_date, String(r.issue_date).slice(0, 7),
+      args: [r.invoice_number, SELLERS[r.short_code], r.issue_date, monthOf(r),
         Math.round(+r.gross_cents) / 100, +r.total_cents / 100, Math.round(+r.units), Math.round(+r.free_units),
         orders, String(r.notes || '').split('\n')[0].slice(0, 300)],
     });
