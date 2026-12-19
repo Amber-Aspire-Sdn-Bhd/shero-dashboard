@@ -241,6 +241,13 @@ body.ana-on .fab{display:none}
 .ana-note{font-family:var(--mono);font-size:10.5px;color:var(--sub);letter-spacing:.03em;line-height:1.7;margin-bottom:22px}
 .ana-note b{color:var(--ink)}
 .ana-grid{display:grid;gap:24px}
+table.ch.mon td{vertical-align:top;padding:10px 11px}
+table.ch.mon thead th{padding-left:11px;padding-right:11px}
+table.ch.mon .s2{display:block;font-family:var(--mono);font-size:9.5px;font-weight:400;color:var(--sub);letter-spacing:.02em;margin-top:3px}
+table.ch.mon .s2.warn{color:var(--accent)}
+table.ch.mon .grp{border-left:1px solid var(--border)}
+table.ch.mon td.tot{font-weight:700}
+table.ch.mon td.mu{color:var(--sub)}
 @media(min-width:900px){.ana-grid.two{grid-template-columns:1fr 1fr}}
 .bars{display:flex;align-items:flex-end;gap:3px;height:160px;padding:12px 8px 0;background:var(--paper);border:1px solid var(--border)}
 .bars .b{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0}
@@ -468,7 +475,35 @@ table.ch.ana{min-width:640px}
   <div id="analysisView">
     <div class="sec-head">
       <div class="sec-title">Sales analysis</div>
-      <div class="sec-kick">Every channel · from Flybear's orders</div>
+      <div class="sec-kick">Every channel · Flybear's orders + reseller invoices</div>
+    </div>
+    <div class="ana-bar">
+      <div class="ana-note" id="anaStatus" style="margin:0;flex:1;min-width:260px">Loading…</div>
+      <label class="ana-btn primary" title="Flybear → Sales → Orders → Download CSV">Upload Flybear CSV
+        <input type="file" accept=".csv,text/csv" style="display:none" onchange="uploadFlybear(this)">
+      </label>
+    </div>
+
+    <section class="sec">
+      <div class="sec-head">
+        <div class="sec-title">All sales by month</div>
+        <div class="sec-kick">Own channels + resellers · the dates below don't change it</div>
+      </div>
+      <div class="ana-bar" id="anaResView">
+        <span class="ana-note" style="margin:0">Resellers</span>
+        <button class="ana-btn on" data-rv="gross" onclick="setResView('gross')">Before commission</button>
+        <button class="ana-btn" data-rv="billed" onclick="setResView('billed')">After commission</button>
+      </div>
+      <div class="tbl-wrap"><table class="ch ana mon">
+        <thead><tr><th>Month</th><th>All sales</th><th>Resellers' share</th><th class="grp">Own channels</th><th id="anaResHead">Resellers</th><th class="grp">Shopee</th><th>Lazada</th><th>Shopify</th><th>TikTok</th><th class="grp">Hoyiyo</th><th>Ample Couture</th><th>Oasis</th></tr></thead>
+        <tbody id="anaMonthBody"><tr><td colspan="12" style="text-align:left;color:var(--sub)">Loading…</td></tr></tbody>
+      </table></div>
+      <div class="ana-note" id="anaMonthNote" style="margin-top:10px"></div>
+    </section>
+
+    <div class="sec-head">
+      <div class="sec-title">By period</div>
+      <div class="sec-kick">Own channels · pick the dates</div>
     </div>
     <div class="ana-bar" id="anaPresets">
       <button class="ana-btn" data-p="7" onclick="anaPreset('7')">7 days</button>
@@ -479,12 +514,7 @@ table.ch.ana{min-width:640px}
       <input type="date" class="ana-in" id="anaStart"> <span class="ana-note" style="margin:0">→</span>
       <input type="date" class="ana-in" id="anaEnd">
       <button class="ana-btn" onclick="anaCustom()">Show</button>
-      <span style="flex:1"></span>
-      <label class="ana-btn primary" title="Flybear → Sales → Orders → Download CSV">Upload Flybear CSV
-        <input type="file" accept=".csv,text/csv" style="display:none" onchange="uploadFlybear(this)">
-      </label>
     </div>
-    <div class="ana-note" id="anaStatus">Loading…</div>
 
     <div class="kpis" id="anaKpis"></div>
 
@@ -1282,7 +1312,8 @@ if(new URLSearchParams(location.search).get('connected')==='shopify'){history.re
 function setStatus(state,text){document.getElementById('statusDot').className='status-dot '+state;document.getElementById('statusText').textContent=text;}
 function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);}
 /* ─── Analysis tab: Flybear orders (every channel) + reseller invoices ─── */
-const ANA={start:null,end:null,preset:'30',chart:null,loaded:false};
+const ANA={start:null,end:null,preset:'30',chart:null,loaded:false,monthly:null,
+  resView:(()=>{try{return localStorage.getItem('ana.resView')==='billed'?'billed':'gross';}catch(_){return 'gross';}})()};
 const ANA_CH=[
   {id:'shopee', label:'Shopee', color:'#ee4d2d'},
   {id:'lazada', label:'Lazada', color:'#2630d0'},
@@ -1296,7 +1327,78 @@ const rm2=v=>v==null?'—':'RM '+(+v).toLocaleString('en-MY',{minimumFractionDig
 const n0=v=>(+v||0).toLocaleString('en-MY',{maximumFractionDigits:1});
 function anaApi(url,opts){return fetch(url,opts).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;});}
 
-function openAnalysis(){ if(!ANA.loaded){ANA.loaded=true; anaPreset(ANA.preset);} else loadAnalysis(); }
+function openAnalysis(){ setResView(ANA.resView,true); loadMonthly(); if(!ANA.loaded){ANA.loaded=true; anaPreset(ANA.preset);} else loadAnalysis(); }
+
+// ── All sales by month: own channels + resellers, resellers before or after commission ──
+function setResView(v,quiet){
+  ANA.resView=v==='billed'?'billed':'gross';
+  try{localStorage.setItem('ana.resView',ANA.resView);}catch(_){}
+  document.querySelectorAll('#anaResView .ana-btn').forEach(b=>b.classList.toggle('on',b.dataset.rv===ANA.resView));
+  if(!quiet&&ANA.monthly)renderMonthly(ANA.monthly);
+}
+async function loadMonthly(){
+  try{ ANA.monthly=await anaApi('/api/orders/monthly'); renderMonthly(ANA.monthly); }
+  catch(e){ document.getElementById('anaMonthBody').innerHTML=`<tr><td colspan="12" style="text-align:left;color:var(--sub)">Could not load: ${escapeHtml(e.message)}</td></tr>`; }
+}
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const monLabel=m=>MON[+m.slice(5)-1]+' '+m.slice(0,4);
+const monEnd=m=>{const [y,mm]=m.split('-').map(Number);return new Date(Date.UTC(y,mm,0)).toISOString().slice(0,10);};
+const s2=(t,warn)=>`<span class="s2${warn?' warn':''}">${t}</span>`;
+function ownCellNote(x,month){
+  const a=x.from>month+'-01', b=x.to<monEnd(month);
+  if(a&&b)return `amounts ${+x.from.slice(8)}–${fdShort(x.to)} only`;
+  return a?`from ${fdShort(x.from)}`:`to ${fdShort(x.to)}`;
+}
+function renderMonthly(d){
+  const body=document.getElementById('anaMonthBody'), view=ANA.resView;
+  document.getElementById('anaResHead').textContent=view==='billed'?'Resellers (after)':'Resellers (before)';
+  if(!d.months||!d.months.length){ body.innerHTML='<tr><td colspan="12" style="text-align:left;color:var(--sub)">Nothing loaded yet: upload a Flybear CSV and sync the reseller invoices.</td></tr>'; return; }
+  const RES=['hoyiyo','ample_couture','oasis'];
+  body.innerHTML=d.months.map(m=>{
+    const own=m.own;
+    const ch=ANA_CH.map(c=>{
+      const x=own.channels[c.id];
+      const g=c.id==='shopee'?' grp':'';
+      if(x.cover==='none')return `<td class="mu${g}">—</td>`;
+      if(x.cover==='no_amounts')return `<td class="mu${g}" title="Flybear has no ringgit amounts for these orders">—${s2(n0(x.orders)+' orders')}</td>`;
+      const notes=[n0(x.orders)+' orders']; if(x.cover==='part')notes.push(ownCellNote(x,m.month));
+      return `<td class="${g.trim()}" title="${x.priced} of ${x.orders} orders carry a ringgit amount${x.sgd_orders?' · '+x.sgd_orders+' Shopee SG orders in SGD, not added':''}">${rm(x.sales)}${s2(notes.join(' · '),x.cover==='part')}</td>`;
+    }).join('');
+    // How much of the month's own orders carry a ringgit amount (Shopee SG orders are in SGD, so left out of both sides)
+    const myr=ANA_CH.reduce((a,c)=>a+own.channels[c.id].orders-own.channels[c.id].sgd_orders,0);
+    const priced=ANA_CH.reduce((a,c)=>a+own.channels[c.id].priced,0);
+    const pct=myr?Math.floor(priced/myr*100):0;
+    const ownHas=priced>0, ownEnough=ownHas&&pct>=90;
+    const ownTot=ownHas?`<td class="tot grp" title="${n0(priced)} of ${n0(myr)} ringgit orders carry an amount">${rm(own.sales)}${s2(n0(own.orders)+' orders'+(pct<100?` · ${pct}% have amounts`:''),pct<100)}</td>`
+      :`<td class="mu grp">—${s2(own.cover==='none'?'not in the Flybear file':'no amounts in Flybear')}</td>`;
+    let rSum=0,rComm=0,rAny=false; const toCome=[];
+    const rs=RES.map((k,i)=>{
+      const r=m.resellers[k], g=i===0?' grp':'';
+      if(!r)return `<td class="mu${g}">—</td>`;
+      if(!r.invoiced){toCome.push(SELLER_LABEL[k]||k);return `<td class="mu${g}">not invoiced yet${s2(n0(r.flybear_orders)+' orders in Flybear')}</td>`;}
+      rAny=true; rSum+=view==='billed'?r.billed:r.gross; rComm+=r.commission;
+      const o=r.orders!=null?n0(r.orders)+' orders'+(r.orders_source==='flybear'?' (Flybear)':''):'';
+      const tip=`Before commission ${rm2(r.gross)} · after ${rm2(r.billed)} · commission ${rm2(r.commission)} · ${r.numbers}`;
+      return `<td class="${g.trim()}" title="${escapeHtml(tip)}">${rm(view==='billed'?r.billed:r.gross)}${o?s2(o):''}</td>`;
+    }).join('');
+    const later=toCome.length?toCome.join(', ')+' to come':'';
+    const rTot=rAny?`<td class="tot">${rm(rSum)}${s2([`commission ${rm(rComm)}`,later].filter(Boolean).join(' · '),!!later)}</td>`
+      :`<td class="mu">—${later?s2(later,true):''}</td>`;
+    // A total is shown only when nearly all own orders carry an amount: Oct 2026 had amounts for 27–31 Oct only.
+    const all=ownEnough?own.sales+(rAny?rSum:0):null;
+    const allNotes=[]; if(pct<100)allNotes.push('part month'); if(later)allNotes.push('resellers to come');
+    const allTd=all!=null?`<td class="tot">${rm(all)}${allNotes.length?s2(allNotes.join(' · '),true):''}</td>`
+      :`<td class="mu">—${s2(ownHas?`own sales: only ${pct}% have amounts`:'own channels missing')}</td>`;
+    const share=all&&rAny?(rSum/all*100).toFixed(0)+'%':'—';
+    return `<tr><td>${monLabel(m.month)}${m.in_progress?s2('so far'):''}</td>${allTd}<td>${share}</td>${ownTot}${rTot}${ch}${rs}</tr>`;
+  }).join('');
+  const af=Object.entries(d.amounts_from||{}).map(([c,x])=>`${c} ${fdShort(x)}`).join(', ');
+  document.getElementById('anaMonthNote').innerHTML=
+    `<b>Own channels</b> = Flybear's product sales (after your discounts, before platform fees), in ringgit: Shopee Singapore orders are counted, not added. `+
+    (af?`Flybear has amounts from ${escapeHtml(af)}, so earlier months show orders only. `:'')+
+    `<b>Before commission</b> = the resellers' sales at your selling prices (the invoice lines). <b>After commission</b> = what SHERO invoiced them. `+
+    `Each invoice is filed under the month it covers (invoices are dated its last day; a re-issued one stays in the month it replaces). Point at a reseller figure for both amounts and the invoice numbers.`;
+}
 function anaPreset(k){
   const today=mytToday(); let s,e=today;
   if(k==='7')s=shiftDay(today,-6);
@@ -1391,7 +1493,7 @@ async function uploadFlybear(inp){
     const text=await f.text();
     const r=await anaApi('/api/orders/import',{method:'POST',headers:{'Content-Type':'text/csv','X-Filename':encodeURIComponent(f.name).slice(0,200)},body:text});
     showToast(`${n0(r.rows)} orders read · ${n0(r.inserted)} new · ${n0(r.updated)} updated`);
-    await loadAnalysis();
+    await Promise.all([loadAnalysis(),loadMonthly()]);
   }catch(e){ st.innerHTML='<b>Upload failed:</b> '+escapeHtml(e.message); }
   finally{ inp.value=''; }
 }
