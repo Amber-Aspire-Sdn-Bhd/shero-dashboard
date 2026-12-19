@@ -115,10 +115,45 @@ and optional auto-login creds (`LAZADA_/TIKTOK_/SHOPEE_/SHOPIFY_ EMAIL`+`PASSWOR
 - Never log or expose platform passwords, finance PINs, or tokens; `/api/settings` already redacts them.
 - Render auto-deploys **`master`** — verify before pushing.
 
-## Known state / gaps (as of 2026-08 audit)
-- **No server-side auth on `master`.** There's a cookie parser but no login/bcrypt/JWT — the API is
-  currently open. A `feat/auth` branch exists but is **not merged**. (The Shopify OAuth commits on
-  master are for Shopify Admin API access, not user auth.) Treat adding auth as the top open item.
+## Sales analysis — the Analysis tab (2026-12)
+Order-level analysis of **every** channel, built because the scrapers only give daily totals and
+only see SHERO's own marketplaces. Two sources:
+- **Flybear's "Every order" CSV** (hub.cubcore.com → Sales → Orders → Download CSV). Flybear is the
+  warehouse for ALL channels, so one file holds Shopee, Lazada, Shopify, TikTok and the orders keyed
+  straight into its system ("Direct"). Uploaded on the Analysis tab → `POST /api/orders/import`
+  → `fb_orders` (one row per Flybear order, upsert by `FB-` id; also `npm run import:flybear -- <file>`,
+  same code: `server/lib/import-orders.js`). Parser: `server/lib/flybear-csv.js`,
+  test: `npm run test:flybear`. Flybear has no API and signs in by an emailed code, so there is no
+  scraper: a person downloads and uploads (weekly is enough; re-uploading overlaps is safe).
+- **Reseller invoices** from shero-invoicing → `reseller_invoices`, via `npm run sync:resellers`
+  (`scripts/sync-resellers.js`, run on Sher Min's PC; SELECT-only on the invoicing database).
+
+Rules that are easy to get wrong:
+- **Direct orders are NOT SHERO's own buyers.** They are resellers' customers (Hoyiyo `SH-HYY…`, Oasis
+  `SH-OASIS…` — both sell on their own Lives), Watsons restocks, and resends/gifts (`-RESEND`, `-GIFT`,
+  `-SEND2`). They are never added to own-channel figures or a Live-night comparison. Unknown prefixes
+  (`SH-ACD`, `SH-BAOMA`, `SH-INHOME`, `SH-TNGO`, `MSG`) show as "who is this?" until Sher Min names
+  them — do not guess (`SH-ACD` is NOT assumed to be Ample Couture).
+- **An invoice total is AFTER the reseller's commission.** Sales value / basket size uses the lines
+  at selling price, SUM(quantity × unit price) (Sher Min, 2026-12-19). Void invoices and any invoice
+  another one `corrects_invoice_id`s are skipped; drafts are skipped.
+- **Merge, never clobber** (same rule as `upsertCache`): an export with a blank amount keeps the
+  stored one. Blank ≠ 0 — a pending order has no amount yet.
+- Ringgit sums count **MYR** orders that carry an amount; Shopee SG (SGD) is counted in orders only.
+  Flybear has amounts only from Shopee/Lazada 27 Oct 2026, Shopify 5 Nov, TikTok 7 Nov.
+- Time = when the order reached Flybear's system (`Date added (MYT)`), not when the buyer paid.
+- The CSV carries no buyer names, addresses or phones. Keep it that way.
+
+Endpoints: `POST /api/orders/import` (text/csv), `GET /api/orders/status`,
+`GET /api/orders/analysis?start&end`, `GET /api/orders/live?date&from&to&weeks` (a Live night vs the same
+hours on the same weekday in the weeks before, own channels only).
+
+## Known state / gaps (updated 2026-12-19)
+- **Sign-in is live** (shared password, `DASHBOARD_PASSWORD`, PR #1 merged 2026-08-03): `/api/*` returns
+  401 without the session cookie (checked on the live site 2026-12-19).
+- **Lazada and TikTok have not been collected since late Jul / late Sep 2026.** Auto-login fails every
+  night (`scrapers/logs/auto-login-*-failed-*.png`) while the run still logs "Scrape finished OK
+  (exit 0)". Shopee still comes through. The Analysis tab reads Lazada/TikTok from Flybear instead.
 - `render.yaml` still points `repo:` at the old `ai-shero/shero-dashboard`; the live remote is
   `Amber-Aspire-Sdn-Bhd/shero-dashboard`.
 - Shopify is collected two ways (Admin API route + scraper) — know which path you're editing.
