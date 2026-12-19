@@ -52,6 +52,7 @@ app.use('/api/lazada', require('./routes/lazada'));
 app.use('/api/tiktok', require('./routes/tiktok'));
 app.use('/api/rankings', require('./routes/rankings'));
 app.use('/api/manual', require('./routes/manual'));
+app.use('/api/orders', require('./routes/orders'));
 
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '..', 'client', 'public', 'index.html'));

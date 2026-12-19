@@ -9,7 +9,10 @@
     "scrape": "node scrapers/run.js",
     "login": "node scrapers/login.js",
     "install-startup": "powershell -ExecutionPolicy Bypass -File scrapers\\install-startup.ps1",
-    "login:tiktok": "node scrapers/tiktok.js --login"
+    "login:tiktok": "node scrapers/tiktok.js --login",
+    "sync:resellers": "node scripts/sync-resellers.js",
+    "import:flybear": "node scripts/import-flybear.js",
+    "test:flybear": "node scripts/test-flybear-csv.js"
   },
   "dependencies": {
     "@libsql/client": "^0.14.0",

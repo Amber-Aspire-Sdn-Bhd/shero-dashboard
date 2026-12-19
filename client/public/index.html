@@ -226,6 +226,31 @@ table.ch tbody tr:hover td{background:var(--bg)}
 #ecosystemView{display:none}
 .app.eco-mode>:not(#ecosystemView){display:none!important}
 .app.eco-mode #ecosystemView{display:block}
+/* ─── Analysis view (Flybear orders, every channel) ─────── */
+#analysisView{display:none}
+.app.ana-mode>:not(#analysisView){display:none!important}
+.app.ana-mode #analysisView{display:block}
+body.ana-on .fab{display:none}
+.ana-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.ana-btn{font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:7px 10px;border:1px solid var(--border);background:var(--paper);color:var(--sub);cursor:pointer}
+.ana-btn.on,.ana-btn:hover{color:var(--ink);border-color:var(--accent)}
+.ana-btn.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+.ana-btn.primary:hover{background:var(--accent-d);color:#fff}
+.ana-in{font-family:var(--mono);font-size:11px;padding:6px 8px;border:1px solid var(--border);background:var(--paper);color:var(--ink)}
+.ana-in.hr{width:58px}
+.ana-note{font-family:var(--mono);font-size:10.5px;color:var(--sub);letter-spacing:.03em;line-height:1.7;margin-bottom:22px}
+.ana-note b{color:var(--ink)}
+.ana-grid{display:grid;gap:24px}
+@media(min-width:900px){.ana-grid.two{grid-template-columns:1fr 1fr}}
+.bars{display:flex;align-items:flex-end;gap:3px;height:160px;padding:12px 8px 0;background:var(--paper);border:1px solid var(--border)}
+.bars .b{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0}
+.bars .b .pair{display:flex;align-items:flex-end;gap:1px;width:100%;height:100%}
+.bars .b i{display:block;flex:1;background:var(--accent);opacity:.85;min-height:1px}
+.bars .b i.base{background:var(--sub);opacity:.4}
+.bars .b span{font-family:var(--mono);font-size:8.5px;color:var(--sub);margin:3px 0 4px;white-space:nowrap}
+table.ch.ana{min-width:640px}
+.up{color:#2e9e4f;font-weight:700}.down{color:#d64534;font-weight:700}
+.ask{font-family:var(--mono);font-size:10px;color:var(--accent);letter-spacing:.04em}
 .eco-wrap{max-width:1080px;margin:0 auto;padding-top:8px;animation:modal-in .25s ease}
 .eco-eyebrow{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-bottom:10px}
 .eco-h1{font-family:var(--serif);font-size:clamp(26px,4vw,42px);line-height:1.05;letter-spacing:-.02em;font-weight:700;margin:0;max-width:18ch}
@@ -312,6 +337,7 @@ table.ch tbody tr:hover td{background:var(--bg)}
     <button class="period-tab" data-period="mtd">MTD</button>
     <button class="period-tab" data-period="ytd">YTD</button>
     <button class="period-tab" data-period="daily">History</button>
+    <button class="period-tab" data-period="analysis">Analysis</button>
     <button class="period-tab" data-period="ecosystem">Ecosystem</button>
     <input type="month" class="month-pick" id="monthPick" onchange="selectMonth(this.value)" title="View a full month">
     <input type="date" class="month-pick" id="dayPick" onchange="selectDay(this.value)" title="View a single day">
@@ -437,6 +463,116 @@ table.ch tbody tr:hover td{background:var(--bg)}
       <div class="rank-card"><div class="rank-card-head">Loading…</div></div>
     </div>
   </section>
+
+  <!-- ── Analysis view (top-level tab): Flybear orders + reseller invoices ── -->
+  <div id="analysisView">
+    <div class="sec-head">
+      <div class="sec-title">Sales analysis</div>
+      <div class="sec-kick">Every channel · from Flybear's orders</div>
+    </div>
+    <div class="ana-bar" id="anaPresets">
+      <button class="ana-btn" data-p="7" onclick="anaPreset('7')">7 days</button>
+      <button class="ana-btn on" data-p="30" onclick="anaPreset('30')">30 days</button>
+      <button class="ana-btn" data-p="90" onclick="anaPreset('90')">90 days</button>
+      <button class="ana-btn" data-p="month" onclick="anaPreset('month')">This month</button>
+      <button class="ana-btn" data-p="last" onclick="anaPreset('last')">Last month</button>
+      <input type="date" class="ana-in" id="anaStart"> <span class="ana-note" style="margin:0">→</span>
+      <input type="date" class="ana-in" id="anaEnd">
+      <button class="ana-btn" onclick="anaCustom()">Show</button>
+      <span style="flex:1"></span>
+      <label class="ana-btn primary" title="Flybear → Sales → Orders → Download CSV">Upload Flybear CSV
+        <input type="file" accept=".csv,text/csv" style="display:none" onchange="uploadFlybear(this)">
+      </label>
+    </div>
+    <div class="ana-note" id="anaStatus">Loading…</div>
+
+    <div class="kpis" id="anaKpis"></div>
+
+    <section class="sec">
+      <div class="sec-head">
+        <div class="sec-title">Your own channels</div>
+        <div class="sec-kick">SHERO's own buyers · resellers apart</div>
+      </div>
+      <div class="tbl-wrap"><table class="ch ana">
+        <thead><tr><th>Channel</th><th>Orders</th><th>Units</th><th>Sales</th><th>Share</th><th>Per order</th><th>Buyer paid</th></tr></thead>
+        <tbody id="anaChBody"></tbody>
+      </table></div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-head">
+        <div class="sec-title">Orders per day</div>
+        <div class="sec-kick">Own channels, stacked · resellers' orders as a line</div>
+      </div>
+      <div class="card"><div class="chart-wrap"><canvas id="anaDailyChart"></canvas></div></div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-head">
+        <div class="sec-title">Live night vs usual nights</div>
+        <div class="sec-kick">Same hours, same weekday, the weeks before</div>
+      </div>
+      <div class="ana-bar">
+        <span class="ana-note" style="margin:0">Live date</span>
+        <input type="date" class="ana-in" id="liveDate">
+        <span class="ana-note" style="margin:0">from</span>
+        <input type="number" class="ana-in hr" id="liveFrom" min="0" max="23" value="20">
+        <span class="ana-note" style="margin:0">to</span>
+        <input type="number" class="ana-in hr" id="liveTo" min="1" max="24" value="24">
+        <span class="ana-note" style="margin:0">vs the</span>
+        <input type="number" class="ana-in hr" id="liveWeeks" min="1" max="8" value="4">
+        <span class="ana-note" style="margin:0">weeks before</span>
+        <button class="ana-btn primary" onclick="loadLive()">Compare</button>
+      </div>
+      <div id="liveOut" class="ana-note">Pick the date and hours of a Live.</div>
+    </section>
+
+    <div class="ana-grid two sec">
+      <section>
+        <div class="sec-head"><div class="sec-title">When people buy</div><div class="sec-kick">Own-channel orders by hour</div></div>
+        <div class="bars" id="anaHours"></div>
+      </section>
+      <section>
+        <div class="sec-head"><div class="sec-title">Busiest days</div><div class="sec-kick">Average orders per weekday</div></div>
+        <div class="bars" id="anaWeekdays"></div>
+      </section>
+    </div>
+
+    <section class="sec">
+      <div class="sec-head">
+        <div class="sec-title">Resellers</div>
+        <div class="sec-kick">SHERO's monthly invoices · before and after commission</div>
+      </div>
+      <div class="tbl-wrap"><table class="ch ana">
+        <thead><tr><th>Month</th><th>Reseller</th><th>Sales (before commission)</th><th>Billed by SHERO</th><th>Their commission</th><th>Units</th><th>Orders</th><th>Per order</th></tr></thead>
+        <tbody id="anaResBody"></tbody>
+      </table></div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-head">
+        <div class="sec-title">Orders keyed in by hand</div>
+        <div class="sec-kick">Flybear "Direct" · by who they are for</div>
+      </div>
+      <div class="tbl-wrap"><table class="ch ana">
+        <thead><tr><th>For</th><th>Orders</th><th>Units</th><th>Resends</th><th>Gifts</th><th>Sent again / added</th></tr></thead>
+        <tbody id="anaDirectBody"></tbody>
+      </table></div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-head">
+        <div class="sec-title">Top products</div>
+        <div class="sec-kick">Units in own-channel orders · bundles count their contents' SKU</div>
+      </div>
+      <div class="tbl-wrap"><table class="ch ana">
+        <thead><tr><th>SKU</th><th>Units</th><th>Orders</th><th>Shopee</th><th>Lazada</th><th>Shopify</th><th>TikTok</th></tr></thead>
+        <tbody id="anaSkuBody"></tbody>
+      </table></div>
+    </section>
+
+    <div class="ana-note" id="anaNotes"></div>
+  </div>
 
   <!-- ── Ecosystem view (top-level tab) ──────────────────── -->
   <div id="ecosystemView">
@@ -654,7 +790,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     btn.addEventListener('click',()=>{
       clearActive(); btn.classList.add('active');
       const p=btn.dataset.period;
-      if(p==='ecosystem'){ SEL={type:'tab',period:'ecosystem'}; document.querySelector('.app').classList.add('eco-mode'); window.scrollTo(0,0); return; }
+      if(p==='ecosystem'){ SEL={type:'tab',period:'ecosystem'}; document.querySelector('.app').classList.remove('ana-mode'); document.body.classList.remove('ana-on'); document.querySelector('.app').classList.add('eco-mode'); window.scrollTo(0,0); return; }
+      if(p==='analysis'){ SEL={type:'tab',period:'analysis'}; document.querySelector('.app').classList.remove('eco-mode'); document.querySelector('.app').classList.add('ana-mode'); document.body.classList.add('ana-on'); window.scrollTo(0,0); openAnalysis(); return; }
       if(p==='daily'){ SEL={type:'tab',period:'daily'}; setDailyMode(true); loadDaily(); return; }
       SEL={type:'tab',period:p}; setDailyMode(false); loadSummary();
     });
@@ -962,6 +1099,7 @@ function selectDay(ds){
 /* ─── Daily / History mode ───────────────────────────────── */
 function setDailyMode(on){
   document.querySelector('.app').classList.remove('eco-mode');
+  document.querySelector('.app').classList.remove('ana-mode'); document.body.classList.remove('ana-on');
   document.getElementById('kpiStrip').style.display=on?'none':'';
   document.getElementById('rankingsSection').style.display=on?'none':'';
   document.getElementById('dailyView').classList.toggle('visible',on);
@@ -1143,6 +1281,144 @@ if(new URLSearchParams(location.search).get('connected')==='shopify'){history.re
 /* ─── Status / Toast ─────────────────────────────────────── */
 function setStatus(state,text){document.getElementById('statusDot').className='status-dot '+state;document.getElementById('statusText').textContent=text;}
 function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);}
+/* ─── Analysis tab: Flybear orders (every channel) + reseller invoices ─── */
+const ANA={start:null,end:null,preset:'30',chart:null,loaded:false};
+const ANA_CH=[
+  {id:'shopee', label:'Shopee', color:'#ee4d2d'},
+  {id:'lazada', label:'Lazada', color:'#2630d0'},
+  {id:'shopify',label:'Shopify',color:'#4a9e30'},
+  {id:'tiktok', label:'TikTok', color:'#111111'},
+];
+const SELLER_LABEL={hoyiyo:'Hoyiyo',oasis:'Oasis Swiss',ample_couture:'Ample Couture',watsons:'Watsons',shero:'SHERO website resends'};
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const rm=v=>v==null?'—':'RM '+(+v).toLocaleString('en-MY',{minimumFractionDigits:0,maximumFractionDigits:0});
+const rm2=v=>v==null?'—':'RM '+(+v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+const n0=v=>(+v||0).toLocaleString('en-MY',{maximumFractionDigits:1});
+function anaApi(url,opts){return fetch(url,opts).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;});}
+
+function openAnalysis(){ if(!ANA.loaded){ANA.loaded=true; anaPreset(ANA.preset);} else loadAnalysis(); }
+function anaPreset(k){
+  const today=mytToday(); let s,e=today;
+  if(k==='7')s=shiftDay(today,-6);
+  else if(k==='30')s=shiftDay(today,-29);
+  else if(k==='90')s=shiftDay(today,-89);
+  else if(k==='month')s=today.slice(0,8)+'01';
+  else if(k==='last'){const d=new Date(today.slice(0,8)+'01T00:00:00Z');d.setUTCDate(0);e=d.toISOString().slice(0,10);s=e.slice(0,8)+'01';}
+  ANA.preset=k; ANA.start=s; ANA.end=e;
+  document.getElementById('anaStart').value=s; document.getElementById('anaEnd').value=e;
+  document.querySelectorAll('#anaPresets .ana-btn[data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===k));
+  loadAnalysis();
+}
+function anaCustom(){
+  const s=document.getElementById('anaStart').value, e=document.getElementById('anaEnd').value;
+  if(!s||!e||s>e){showToast('Pick a start date before the end date');return;}
+  ANA.preset=null; ANA.start=s; ANA.end=e;
+  document.querySelectorAll('#anaPresets .ana-btn[data-p]').forEach(b=>b.classList.remove('on'));
+  loadAnalysis();
+}
+
+async function loadAnalysis(){
+  const st=document.getElementById('anaStatus');
+  try{
+    const [s,a]=await Promise.all([anaApi('/api/orders/status'),anaApi(`/api/orders/analysis?start=${ANA.start}&end=${ANA.end}`)]);
+    renderAnaStatus(s); renderAnalysis(a);
+    const ld=document.getElementById('liveDate'); if(ld&&!ld.value&&s.orders&&s.orders.last)ld.value=s.orders.last;
+  }catch(e){ st.innerHTML='Could not load: '+escapeHtml(e.message); }
+}
+
+function renderAnaStatus(s){
+  const st=document.getElementById('anaStatus');
+  if(!s.orders||!s.orders.n){ st.innerHTML='<b>No Flybear orders loaded yet.</b> In Flybear: Sales → Orders → pick the range → Download CSV, then press Upload Flybear CSV here.'; return; }
+  const last=s.imports&&s.imports[0];
+  const amt=Object.entries(s.amounts_from||{}).map(([c,d])=>`${c} ${fdShort(d)}`).join(', ');
+  st.innerHTML=`<b>${n0(s.orders.n)} orders</b> loaded, ${formatDate(s.orders.first)} → ${formatDate(s.orders.last)}`+
+    (last?` · last upload ${escapeHtml(new Date(String(last.imported_at).replace(' ','T')+'Z').toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}`:'')+
+    (amt?` · ringgit amounts from: ${escapeHtml(amt)}`:'')+
+    (s.resellers&&s.resellers.n?` · reseller invoices ${escapeHtml(s.resellers.first)} → ${escapeHtml(s.resellers.last)}`:' · no reseller invoices synced yet');
+}
+
+function renderAnalysis(a){
+  const t=a.total;
+  document.getElementById('anaKpis').innerHTML=[
+    ['Own-channel orders',n0(t.orders),`${n0(t.units)} units`],
+    ['Sales (own channels)',rm(t.sales),`${n0(t.priced)} orders with an amount`],
+    ['Per order',rm2(t.basket),'product sales ÷ orders'],
+    ['Buyers paid',rm(t.paid),'after platform vouchers'],
+  ].map(([l,v,f])=>`<div class="kpi"><div class="kpi-label">${l}</div><div class="kpi-val">${v}</div><div class="kpi-foot"><span class="delta-note">${f}</span></div></div>`).join('');
+
+  document.getElementById('anaChBody').innerHTML=ANA_CH.map(c=>{
+    const x=a.channels.find(y=>y.channel===c.id)||{};
+    const share=t.sales>0&&x.sales!=null?(x.sales/t.sales*100).toFixed(1)+'%':'—';
+    return `<tr><td><span class="ch-cell"><span class="cdot" style="background:${c.color}"></span>${c.label}</span></td>
+      <td>${n0(x.orders)}</td><td>${n0(x.units)}</td><td>${rm(x.sales)}</td><td>${share}</td><td>${rm2(x.basket)}</td><td>${rm(x.paid)}</td></tr>`;
+  }).join('')+`<tr><td><b>Total</b></td><td><b>${n0(t.orders)}</b></td><td><b>${n0(t.units)}</b></td><td><b>${rm(t.sales)}</b></td><td>100%</td><td><b>${rm2(t.basket)}</b></td><td><b>${rm(t.paid)}</b></td></tr>`;
+
+  // Orders per day (stacked) + resellers' hand-keyed orders as a line
+  const ctx=document.getElementById('anaDailyChart');
+  if(ANA.chart)ANA.chart.destroy();
+  ANA.chart=new Chart(ctx,{data:{labels:a.daily.map(d=>fdShort(d.date)),datasets:[
+      ...ANA_CH.map(c=>({type:'bar',label:c.label,data:a.daily.map(d=>d[c.id].orders),backgroundColor:c.color,stack:'own'})),
+      {type:'line',label:'Resellers (hand-keyed)',data:a.daily.map(d=>d.direct),borderColor:'#9a9080',backgroundColor:'#9a9080',borderDash:[4,3],pointRadius:0,tension:.25},
+    ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{labels:{boxWidth:10,font:{size:10}}}},scales:{x:{stacked:true,ticks:{font:{size:9},maxRotation:0,autoSkip:true}},y:{stacked:true,beginAtZero:true,ticks:{font:{size:9}}}}}});
+
+  const maxH=Math.max(1,...a.hourly.map(h=>h.orders));
+  document.getElementById('anaHours').innerHTML=a.hourly.map(h=>`<div class="b" title="${h.hour}:00 · ${h.orders} orders · ${rm(h.sales)}"><div class="pair"><i style="height:${h.orders/maxH*100}%"></i></div><span>${h.hour%3===0?h.hour:''}</span></div>`).join('');
+  const maxW=Math.max(1,...a.weekday.map(w=>w.avg_orders));
+  document.getElementById('anaWeekdays').innerHTML=[1,2,3,4,5,6,0].map(i=>a.weekday[i]).map(w=>`<div class="b" title="${WD[w.weekday]} · ${w.avg_orders} orders a day over ${w.days} days · ${rm(w.avg_sales)}"><div class="pair"><i style="height:${w.avg_orders/maxW*100}%"></i></div><span>${WD[w.weekday]} ${n0(w.avg_orders)}</span></div>`).join('');
+
+  document.getElementById('anaResBody').innerHTML=a.resellers.length?a.resellers.map(r=>`<tr>
+      <td>${escapeHtml(r.month)}</td><td>${escapeHtml(SELLER_LABEL[r.seller]||r.seller)}</td><td>${rm(r.gross)}</td><td>${rm(r.billed)}</td><td>${rm(r.commission)}</td>
+      <td>${n0(r.units)}</td><td>${r.orders!=null?n0(r.orders)+(r.orders_source==='flybear'?' <span class="delta-note">Flybear</span>':''):'—'}</td><td>${rm(r.basket)}</td></tr>`).join('')
+    :`<tr><td colspan="8" style="text-align:left;color:var(--sub)">No reseller invoices for these months yet (they arrive at month end; run <code>npm run sync:resellers</code>).</td></tr>`;
+
+  document.getElementById('anaDirectBody').innerHTML=a.directBySeller.length?a.directBySeller.map(d=>{
+    const who=d.seller==='other'?`${escapeHtml(d.prefix||'?')} <span class="ask">who is this?</span>`:escapeHtml(SELLER_LABEL[d.seller]||d.seller);
+    return `<tr><td>${who}</td><td>${n0(d.sale_orders)}</td><td>${n0(d.units)}</td><td>${n0(d.resend)}</td><td>${n0(d.gift)}</td><td>${n0((d.send||0)+(d.add||0))}</td></tr>`;
+  }).join(''):`<tr><td colspan="6" style="text-align:left;color:var(--sub)">None in this range.</td></tr>`;
+
+  document.getElementById('anaSkuBody').innerHTML=a.topSkus.map(k=>`<tr><td>${escapeHtml(k.sku)}</td><td>${n0(k.qty)}</td><td>${n0(k.orders)}</td><td>${n0(k.shopee)}</td><td>${n0(k.lazada)}</td><td>${n0(k.shopify)}</td><td>${n0(k.tiktok)}</td></tr>`).join('')
+    ||`<tr><td colspan="7" style="text-align:left;color:var(--sub)">No orders in this range.</td></tr>`;
+
+  document.getElementById('anaNotes').innerHTML=(a.notes||[]).map(escapeHtml).join('<br>')+
+    '<br>Resellers\' orders (Hoyiyo, Oasis) are their own customers: they are never counted in your own channels or in a Live-night comparison.';
+}
+
+async function uploadFlybear(inp){
+  const f=inp.files&&inp.files[0]; if(!f)return;
+  const st=document.getElementById('anaStatus'); st.innerHTML='Uploading '+escapeHtml(f.name)+'…';
+  try{
+    const text=await f.text();
+    const r=await anaApi('/api/orders/import',{method:'POST',headers:{'Content-Type':'text/csv','X-Filename':encodeURIComponent(f.name).slice(0,200)},body:text});
+    showToast(`${n0(r.rows)} orders read · ${n0(r.inserted)} new · ${n0(r.updated)} updated`);
+    await loadAnalysis();
+  }catch(e){ st.innerHTML='<b>Upload failed:</b> '+escapeHtml(e.message); }
+  finally{ inp.value=''; }
+}
+
+async function loadLive(){
+  const out=document.getElementById('liveOut');
+  const d=document.getElementById('liveDate').value, f=document.getElementById('liveFrom').value, t=document.getElementById('liveTo').value, w=document.getElementById('liveWeeks').value;
+  if(!d){out.textContent='Pick the Live date first.';return;}
+  out.textContent='Loading…';
+  try{
+    const a=await anaApi(`/api/orders/live?date=${d}&from=${f}&to=${t}&weeks=${w}`);
+    const pct=(x,y)=>y>0?((x-y)/y*100):null;
+    const tag=p=>p==null?'':`<span class="${p>=0?'up':'down'}">${p>=0?'+':''}${p.toFixed(0)}%</span>`;
+    const rows=ANA_CH.map(c=>{const nn=a.night.channels.find(x=>x.channel===c.id), u=a.usual.channels.find(x=>x.channel===c.id);
+      return `<tr><td><span class="ch-cell"><span class="cdot" style="background:${c.color}"></span>${c.label}</span></td><td>${n0(nn.orders)}</td><td>${n0(u.orders)}</td><td>${tag(pct(nn.orders,u.orders))}</td><td>${rm(nn.sales)}</td><td>${rm(u.sales)}</td></tr>`;}).join('');
+    const T=a.night.total, U=a.usual.total;
+    const maxB=Math.max(1,...a.hours.map(h=>Math.max(h.night,h.usual)));
+    const pend=T.orders-T.priced;
+    out.innerHTML=`<div class="tbl-wrap" style="margin-bottom:14px"><table class="ch ana"><thead><tr><th>${escapeHtml(WD[new Date(d+'T00:00:00Z').getUTCDay()])} ${escapeHtml(formatDate(d))}, ${a.from}:00–${a.to}:00</th><th>Orders that night</th><th>Usual nights</th><th>Change</th><th>Sales that night</th><th>Usual sales</th></tr></thead>
+      <tbody>${rows}<tr><td><b>Own channels</b></td><td><b>${n0(T.orders)}</b></td><td><b>${n0(U.orders)}</b></td><td>${tag(pct(T.orders,U.orders))}</td><td><b>${rm(T.sales)}</b></td><td><b>${rm(U.sales)}</b></td></tr></tbody></table></div>
+      <div class="bars" style="height:120px">${a.hours.map(h=>`<div class="b" title="${h.hour}:00 · that night ${h.night} · usual ${h.usual}"><div class="pair"><i style="height:${h.night/maxB*100}%"></i><i class="base" style="height:${h.usual/maxB*100}%"></i></div><span>${h.hour}:00</span></div>`).join('')}</div>
+      <div class="ana-note" style="margin-top:8px">Red = that night · grey = average of ${a.weeks} ${escapeHtml(WD[new Date(d+'T00:00:00Z').getUTCDay()])}s before (${a.baseline_dates.map(fdShort).join(', ')})`+
+      (a.baseline_days_loaded<a.weeks?` · <b>only ${a.baseline_days_loaded} of those days are loaded</b>`:'')+
+      (pend>0?` · <b>${pend} order(s) have no amount yet</b> (pending in Flybear): upload again tomorrow`:'')+
+      ` · A sale day (11.11, 12.12, payday) lifts a night on its own: compare like with like.</div>`;
+  }catch(e){ out.textContent='Could not compare: '+e.message; }
+}
 </script>
 </body>
 </html>
