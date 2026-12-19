@@ -105,7 +105,7 @@ and optional auto-login creds (`LAZADA_/TIKTOK_/SHOPEE_/SHOPIFY_ EMAIL`+`PASSWOR
 - No TypeScript, no bundler. Keep the frontend a single HTML file.
 - Migrations = idempotent `ALTER TABLE` in `server/db.js#init()`, wrapped in try/catch. Never destructive.
 - Money = **REAL ringgit** in this app (see Data Model note); display `RM x.xx`. Dates ISO `YYYY-MM-DD`, MYT.
-- Brand: black primary, white bg, red accent **`#DA0046`** (never pink).
+- Brand: SHERO red **`#B62726`** (ruled by Sher Min 2026-12-20), ink and cream — see **Design** below. Not `#DA0046`.
 
 ## Guardrails
 - **Don't re-enable the in-process cron.** Scraping runs via the Windows Scheduled Task only.
@@ -114,6 +114,19 @@ and optional auto-login creds (`LAZADA_/TIKTOK_/SHOPEE_/SHOPIFY_ EMAIL`+`PASSWOR
 - **Don't touch the heartbeat when a run produced no data** — it's how stale-data surfaces.
 - Never log or expose platform passwords, finance PINs, or tokens; `/api/settings` already redacts them.
 - Render auto-deploys **`master`** — verify before pushing.
+
+## Design — the SHERO brand (2026-12-19)
+Restyled with the `shero-brand` skill (Sher Min's ask: "the skill we used to make JUNG Pictures"). Every value comes
+from that skill's `references/BRAND-LOCK.md`; change the lock first, then the tokens at the top of `index.html`.
+- **Colours:** store cream `#FAF3EE`, ink `#181614`, SHERO red `#B62726`, gold `#D5B68C` on dark only. The lock's
+  "one red" was RULED `#B62726` on 2026-12-20; the other SHERO apps still use `#DA0046` and move over one at a time.
+- **Dark mode:** red text on near-black fails (2.8:1), so `--accent` turns gold; button backgrounds use `--fill`,
+  which stays red in both (white on it 6.3:1). Never put a button on `--accent`.
+- **Type:** Cormorant Garamond (headings, big numbers), Poppins (text, tables), Jost wide capitals (labels; the
+  token is still called `--mono`). Cormorant's default figures are old-style, so `body` sets `lining-nums`.
+- **Logo:** `client/public/brand/shero-wordmark-white.png`, a 600 px scale of `Shero Brand/logo/SHERO-wordmark_white.png`
+  (never redrawn or retyped), shown 120 px wide — the lock's smallest on screen — on the black header and sign-in.
+- Every text colour passes 4.5:1 on `--bg` and `--paper` in both themes (computed 2026-12-19); re-check when changing one.
 
 ## Sales analysis — the Analysis tab (2026-12)
 Order-level analysis of **every** channel, built because the scrapers only give daily totals and
